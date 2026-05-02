@@ -453,9 +453,7 @@ def index():
 def login_page():
     if "user_id" in session:
         return redirect(url_for("index"))
-    
-    # Naggamit kita og r""" (raw string) para dili mo-error ang Python sa Render
-    return render(r"""
+    return render("""
 <div class="auth-bg">
   <div class="auth-card">
     <div class="auth-logo">
@@ -480,62 +478,21 @@ def login_page():
     <a href="/register" class="btn btn-secondary w-full" style="justify-content:center">Create Account</a>
   </div>
 </div>
-
 <script>
 function doLogin(){
-  const email = document.getElementById('email').value.trim();
-  const pass = document.getElementById('password').value;
-  const btn = document.querySelector('button[onclick="doLogin()"]');
-
-  if(!email || !pass){
-    showAlert('Please fill in all fields.');
-    return;
-  }
-
-  // Loading state
-  btn.disabled = true;
-  btn.innerText = 'Signing in...';
-
-  fetch('/api/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: pass })
-  })
-  .then(r => r.json())
-  .then(d => {
+  const email=document.getElementById('email').value.trim();
+  const pass=document.getElementById('password').value;
+  if(!email||!pass){showAlert('Please fill in all fields.');return;}
+  fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:pass})})
+  .then(r=>r.json()).then(d=>{
     if(d.success){
-      // Success: verified user, go to dashboard
-      location.href = d.redirect || '/';
-    } else if (d.error && d.error.toLowerCase().includes('verify')) {
-      // Importante: Redirect sa /verify kon wala pa ma-verify ang email
-      showAlert('Email verification required. Redirecting...', 'info');
-      setTimeout(() => {
-        location.href = '/verify?email=' + encodeURIComponent(email) + '&type=login';
-      }, 1500);
-    } else {
-      // Sayop ang password o user wala makit-an
-      showAlert(d.error || 'Login failed.');
-      btn.disabled = false;
-      btn.innerText = 'Sign In';
-    }
-  })
-  .catch(err => {
-    console.error('Login Error:', err);
-    showAlert('Server connection error. Please try again.');
-    btn.disabled = false;
-    btn.innerText = 'Sign In';
+      if(d.redirect)location.href=d.redirect;
+    }else showAlert(d.error||'Login failed.');
   });
 }
-
-// Mo-login kon pisliton ang Enter
-document.querySelectorAll('.form-input').forEach(i => {
-  i.addEventListener('keydown', e => {
-    if(e.key === 'Enter') doLogin();
-  });
-});
+document.querySelectorAll('.form-input').forEach(i=>i.addEventListener('keydown',e=>e.key==='Enter'&&doLogin()));
 </script>
 """, "Login")
- 
 
 @app.route("/register")
 def register_page():
@@ -577,62 +534,22 @@ def register_page():
 </div>
 <script>
 function doRegister(){
-  const name = document.getElementById('name').value.trim();
-  const email = document.getElementById('email').value.trim();
-  const role = document.getElementById('role').value;
-  const pass = document.getElementById('password').value;
-  const conf = document.getElementById('confirm').value;
-  const btn = document.querySelector('button[onclick="doRegister()"]');
-
-  // 1. Basic Validation
-  if(!name || !email || !pass || !conf){
-    showAlert('Please fill in all fields.');
-    return;
-  }
-  if(pass.length < 6){
-    showAlert('Password must be at least 6 characters.');
-    return;
-  }
-  if(pass !== conf){
-    showAlert('Passwords do not match.');
-    return;
-  }
-
-  // 2. Updated Email Regex (Fixed for Python 3.12 Compatibility)
-  // Gigamit nato ang \\s imbes nga \s ra
-  const emailRegex = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
-  if(!emailRegex.test(email)){
-    showAlert('Invalid email format.');
-    return;
-  }
-
-  // 3. Disable button to prevent multiple clicks
-  btn.disabled = true;
-  btn.innerText = 'Processing...';
-
-  // 4. API Call
-  fetch('/api/register', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, email, role, password: pass })
-  })
-  .then(r => r.json())
-  .then(d => {
-    if(d.success){
-      showAlert('Registration successful! Redirecting...', 'success');
-      setTimeout(() => location.href = '/login', 1500);
-    } else {
-      showAlert(d.error || 'Registration failed.');
-      btn.disabled = false;
-      btn.innerText = 'Create Account';
-    }
-  })
-  .catch(err => {
-    showAlert('Server error. Please try again later.');
-    btn.disabled = false;
-    btn.innerText = 'Create Account';
+  const name=document.getElementById('name').value.trim();
+  const email=document.getElementById('email').value.trim();
+  const role=document.getElementById('role').value;
+  const pass=document.getElementById('password').value;
+  const conf=document.getElementById('confirm').value;
+  if(!name||!email||!pass||!conf){showAlert('Please fill in all fields.');return;}
+  if(pass.length<6){showAlert('Password must be at least 6 characters.');return;}
+  if(pass!==conf){showAlert('Passwords do not match.');return;}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){showAlert('Invalid email format.');return;}
+  fetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,email,role,password:pass})})
+  .then(r=>r.json()).then(d=>{
+    if(d.success){showAlert('Registration successful! Redirecting...','success');setTimeout(()=>location.href='/login',1500);}
+    else showAlert(d.error||'Registration failed.');
   });
 }
+</script>
 """, "Register")
 
 @app.route("/verify")
