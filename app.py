@@ -453,7 +453,9 @@ def index():
 def login_page():
     if "user_id" in session:
         return redirect(url_for("index"))
-    return render("""
+    
+    # Naggamit kita og r""" (raw string) para dili mo-error ang Python sa Render
+    return render(r"""
 <div class="auth-bg">
   <div class="auth-card">
     <div class="auth-logo">
@@ -478,25 +480,67 @@ def login_page():
     <a href="/register" class="btn btn-secondary w-full" style="justify-content:center">Create Account</a>
   </div>
 </div>
+
 <script>
 function doLogin(){
-  const email=document.getElementById('email').value.trim();
-  const pass=document.getElementById('password').value;
-  if(!email||!pass){showAlert('Please fill in all fields.');return;}
-  fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:pass})})
-  .then(r=>r.json()).then(d=>{
+  const email = document.getElementById('email').value.trim();
+  const pass = document.getElementById('password').value;
+  const btn = document.querySelector('button[onclick="doLogin()"]');
+
+  if(!email || !pass){
+    showAlert('Please fill in all fields.');
+    return;
+  }
+
+  // Loading state
+  btn.disabled = true;
+  btn.innerText = 'Signing in...';
+
+  fetch('/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password: pass })
+  })
+  .then(r => r.json())
+  .then(d => {
     if(d.success){
-      if(d.redirect)location.href=d.redirect;
-    }else showAlert(d.error||'Login failed.');
+      // Success: verified user, go to dashboard
+      location.href = d.redirect || '/';
+    } else if (d.error && d.error.toLowerCase().includes('verify')) {
+      // Importante: Redirect sa /verify kon wala pa ma-verify ang email
+      showAlert('Email verification required. Redirecting...', 'info');
+      setTimeout(() => {
+        location.href = '/verify?email=' + encodeURIComponent(email) + '&type=login';
+      }, 1500);
+    } else {
+      // Sayop ang password o user wala makit-an
+      showAlert(d.error || 'Login failed.');
+      btn.disabled = false;
+      btn.innerText = 'Sign In';
+    }
+  })
+  .catch(err => {
+    console.error('Login Error:', err);
+    showAlert('Server connection error. Please try again.');
+    btn.disabled = false;
+    btn.innerText = 'Sign In';
   });
 }
-document.querySelectorAll('.form-input').forEach(i=>i.addEventListener('keydown',e=>e.key==='Enter'&&doLogin()));
+
+// Mo-login kon pisliton ang Enter
+document.querySelectorAll('.form-input').forEach(i => {
+  i.addEventListener('keydown', e => {
+    if(e.key === 'Enter') doLogin();
+  });
+});
 </script>
 """, "Login")
+ 
 
 @app.route("/register")
 def register_page():
-    return render("""
+    # Gidugangan og r sa sugod para malikayan ang backslash error sa Python
+    return render(r"""
 <div class="auth-bg">
   <div class="auth-card" style="max-width:460px">
     <div class="auth-logo">
@@ -532,21 +576,63 @@ def register_page():
     <p class="text-center text-sm text-muted mt-16">Already have an account? <a href="/login" style="color:var(--red);font-weight:600">Sign In</a></p>
   </div>
 </div>
+
 <script>
 function doRegister(){
-  const name=document.getElementById('name').value.trim();
-  const email=document.getElementById('email').value.trim();
-  const role=document.getElementById('role').value;
-  const pass=document.getElementById('password').value;
-  const conf=document.getElementById('confirm').value;
-  if(!name||!email||!pass||!conf){showAlert('Please fill in all fields.');return;}
-  if(pass.length<6){showAlert('Password must be at least 6 characters.');return;}
-  if(pass!==conf){showAlert('Passwords do not match.');return;}
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){showAlert('Invalid email format.');return;}
-  fetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,email,role,password:pass})})
-  .then(r=>r.json()).then(d=>{
-    if(d.success){showAlert('Registration successful! Redirecting...','success');setTimeout(()=>location.href='/login',1500);}
-    else showAlert(d.error||'Registration failed.');
+  const name = document.getElementById('name').value.trim();
+  const email = document.getElementById('email').value.trim();
+  const role = document.getElementById('role').value;
+  const pass = document.getElementById('password').value;
+  const conf = document.getElementById('confirm').value;
+  const btn = document.querySelector('button[onclick="doRegister()"]');
+
+  // 1. Basic Validation
+  if(!name || !email || !pass || !conf){
+    showAlert('Please fill in all fields.');
+    return;
+  }
+  if(pass.length < 6){
+    showAlert('Password must be at least 6 characters.');
+    return;
+  }
+  if(pass !== conf){
+    showAlert('Passwords do not match.');
+    return;
+  }
+
+  // 2. Updated Email Regex (Fixed for Python 3.12 Compatibility)
+  // Gigamit nato ang \\s imbes nga \s ra para dili mag-error ang Python string
+  const emailRegex = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+  if(!emailRegex.test(email)){
+    showAlert('Invalid email format.');
+    return;
+  }
+
+  // 3. Disable button to prevent multiple clicks
+  btn.disabled = true;
+  btn.innerText = 'Processing...';
+
+  // 4. API Call
+  fetch('/api/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, email, role, password: pass })
+  })
+  .then(r => r.json())
+  .then(d => {
+    if(d.success){
+      showAlert('Registration successful! Redirecting...', 'success');
+      setTimeout(() => location.href = '/login', 1500);
+    } else {
+      showAlert(d.error || 'Registration failed.');
+      btn.disabled = false;
+      btn.innerText = 'Create Account';
+    }
+  })
+  .catch(err => {
+    showAlert('Server error. Please try again later.');
+    btn.disabled = false;
+    btn.innerText = 'Create Account';
   });
 }
 </script>
@@ -554,15 +640,17 @@ function doRegister(){
 
 @app.route("/verify")
 def verify_page():
-    email = request.args.get("email","")
-    vtype = request.args.get("type","login")
-    return render(f"""
+    email = request.args.get("email", "")
+    vtype = request.args.get("type", "login")
+    
+    # Naggamit kita og r""" ug .format() para dili mag-error ang JavaScript braces {}
+    return render(r"""
 <div class="auth-bg">
   <div class="auth-card">
     <div class="auth-logo">
       <div class="logo-icon">✉</div>
       <h1>Verify Your Email</h1>
-      <p>We sent a 6-digit code to <strong>{email}</strong></p>
+      <p>We sent a 6-digit code to <strong>{email_val}</strong></p>
     </div>
     <div class="alert-zone"></div>
     <div class="form-group">
@@ -575,33 +663,54 @@ def verify_page():
   </div>
 </div>
 <script>
-const EMAIL="{email}",VTYPE="{vtype}";
-function doVerify(){{
-  const code=document.getElementById('code').value.trim();
-  if(code.length!==6){{showAlert('Enter the 6-digit code.');return;}}
-  fetch('/api/verify',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{email:EMAIL,code,type:VTYPE}})}})
-  .then(r=>r.json()).then(d=>{{
-    if(d.success){{showAlert('Email verified successfully!','success');setTimeout(()=>location.href=d.redirect||'/',1200);}}
-    else showAlert(d.error||'Verification failed.');
-  }});
-}}
-function resendCode(){{
-  fetch('/api/resend-code',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{email:EMAIL,type:VTYPE}})}})
-  .then(r=>r.json()).then(d=>{{
-    if(d.success)showAlert('New code sent to your email.','info');
-    else showAlert(d.error||'Failed to resend.');
-  }});
-}}
-document.getElementById('code').addEventListener('keydown',e=>e.key==='Enter'&&doVerify());
+// Gigamit ang {email_val} ug {type_val} gikan sa .format() sa Python
+const EMAIL = "{email_val}", VTYPE = "{type_val}";
+
+function doVerify(){
+  const code = document.getElementById('code').value.trim();
+  if(code.length !== 6){ showAlert('Enter the 6-digit code.'); return; }
+  
+  fetch('/api/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: EMAIL, code: code, type: VTYPE })
+  })
+  .then(r => r.json())
+  .then(d => {
+    if(d.success){
+      showAlert('Email verified successfully!', 'success');
+      setTimeout(() => location.href = d.redirect || '/', 1200);
+    } else {
+      showAlert(d.error || 'Verification failed.');
+    }
+  });
+}
+
+function resendCode(){
+  fetch('/api/resend-code', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: EMAIL, type: VTYPE })
+  })
+  .then(r => r.json())
+  .then(d => {
+    if(d.success) showAlert('New code sent to your email.', 'info');
+    else showAlert(d.error || 'Failed to resend.');
+  });
+}
+
+document.getElementById('code').addEventListener('keydown', e => e.key === 'Enter' && doVerify());
 </script>
-""", "Verify")
+""".format(email_val=email, type_val=vtype), "Verify") # KINI ANG MU-INSERT SA DATA
 
 @app.route("/forgot-password")
 def forgot_page():
-    step = request.args.get("step","1")
-    email = request.args.get("email","")
+    step = request.args.get("step", "1")
+    email = request.args.get("email", "")
+    
     if step == "1":
-        return render("""
+        # Step 1: Input Email (Safe ra ang r""" diri)
+        return render(r"""
 <div class="auth-bg">
   <div class="auth-card">
     <div class="auth-logo">
@@ -614,30 +723,51 @@ def forgot_page():
       <label class="form-label">Email Address</label>
       <input type="email" id="email" class="form-input" placeholder="you@example.com">
     </div>
-    <button class="btn btn-primary w-full" onclick="sendReset()" style="justify-content:center">Send Reset Code</button>
+    <button class="btn btn-primary w-full" id="sendBtn" onclick="sendReset()" style="justify-content:center">Send Reset Code</button>
     <p class="text-center text-sm text-muted mt-16"><a href="/login" style="color:var(--red)">← Back to Login</a></p>
   </div>
 </div>
 <script>
 function sendReset(){
-  const email=document.getElementById('email').value.trim();
-  if(!email){showAlert('Please enter your email.');return;}
-  fetch('/api/forgot-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})})
-  .then(r=>r.json()).then(d=>{
-    if(d.success)location.href='/forgot-password?step=2&email='+encodeURIComponent(email);
-    else showAlert(d.error||'Failed to send code.');
+  const email = document.getElementById('email').value.trim();
+  const btn = document.getElementById('sendBtn');
+  if(!email){ showAlert('Please enter your email.'); return; }
+  
+  btn.disabled = true;
+  btn.innerText = 'Sending...';
+
+  fetch('/api/forgot-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email })
+  })
+  .then(r => r.json())
+  .then(d => {
+    if(d.success) {
+      location.href = '/forgot-password?step=2&email=' + encodeURIComponent(email);
+    } else {
+      showAlert(d.error || 'Failed to send code.');
+      btn.disabled = false;
+      btn.innerText = 'Send Reset Code';
+    }
+  })
+  .catch(() => {
+    showAlert('Server error.');
+    btn.disabled = false;
   });
 }
 </script>
 """, "Forgot Password")
+
     elif step == "2":
-        return render(f"""
+        # Step 2: Resetting (Gigamitan og r""" ug .format() para sa JS safety)
+        return render(r"""
 <div class="auth-bg">
   <div class="auth-card">
     <div class="auth-logo">
       <div class="logo-icon">🔑</div>
       <h1>Enter Reset Code</h1>
-      <p>Code sent to <strong>{email}</strong></p>
+      <p>Code sent to <strong>{email_val}</strong></p>
     </div>
     <div class="alert-zone"></div>
     <div class="form-group">
@@ -652,27 +782,49 @@ function sendReset(){
       <label class="form-label">Confirm New Password</label>
       <input type="password" id="confirm" class="form-input" placeholder="Repeat new password">
     </div>
-    <button class="btn btn-primary w-full" onclick="doReset()" style="justify-content:center">Reset Password</button>
+    <button class="btn btn-primary w-full" id="resetBtn" onclick="doReset()" style="justify-content:center">Reset Password</button>
     <p class="text-center text-sm text-muted mt-16"><a href="/login" style="color:var(--red)">← Back to Login</a></p>
   </div>
 </div>
 <script>
-const RESET_EMAIL="{email}";
-function doReset(){{
-  const code=document.getElementById('code').value.trim();
-  const newpass=document.getElementById('newpass').value;
-  const confirm=document.getElementById('confirm').value;
-  if(!code||!newpass||!confirm){{showAlert('Fill in all fields.');return;}}
-  if(newpass.length<6){{showAlert('Password must be at least 6 characters.');return;}}
-  if(newpass!==confirm){{showAlert('Passwords do not match.');return;}}
-  fetch('/api/reset-password',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{email:RESET_EMAIL,code,new_password:newpass}})}})
-  .then(r=>r.json()).then(d=>{{
-    if(d.success){{showAlert('Password reset successfully!','success');setTimeout(()=>location.href='/login',1500);}}
-    else showAlert(d.error||'Reset failed.');
-  }});
-}}
+const RESET_EMAIL = "{email_val}";
+
+function doReset(){
+  const code = document.getElementById('code').value.trim();
+  const newpass = document.getElementById('newpass').value;
+  const confirm = document.getElementById('confirm').value;
+  const btn = document.getElementById('resetBtn');
+
+  if(!code || !newpass || !confirm){ showAlert('Fill in all fields.'); return; }
+  if(newpass.length < 6){ showAlert('Password must be at least 6 characters.'); return; }
+  if(newpass !== confirm){ showAlert('Passwords do not match.'); return; }
+
+  btn.disabled = true;
+  btn.innerText = 'Resetting...';
+
+  fetch('/api/reset-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: RESET_EMAIL, code: code, new_password: newpass })
+  })
+  .then(r => r.json())
+  .then(d => {
+    if(d.success){
+      showAlert('Password reset successfully!', 'success');
+      setTimeout(() => location.href = '/login', 1500);
+    } else {
+      showAlert(d.error || 'Reset failed.');
+      btn.disabled = false;
+      btn.innerText = 'Reset Password';
+    }
+  })
+  .catch(() => {
+    showAlert('Server error.');
+    btn.disabled = false;
+  });
+}
 </script>
-""", "Reset Password")
+""".format(email_val=email), "Reset Password")
 
 
 # ─────────────────────────────────────────────
@@ -766,21 +918,43 @@ def api_verify():
             return jsonify({"error":"Code has expired. Please request a new one."})
         if rec["code"] != code:
             return jsonify({"error":"Invalid code. Please try again."})
-        # Code valid - delete it
+
+        # --- CODE IS VALID ---
+        
+        # 1. I-update ang user status sa database (IMPORTANT!)
+        db.execute("UPDATE users SET is_verified = 1 WHERE email = ?", (email,))
+        
+        # 2. Delete ang gigamit nga code
         db.execute("DELETE FROM verification_codes WHERE id=?", (rec["id"],))
         db.commit()
-        if vtype == "login":
+
+        if vtype == "login" or vtype == "register":
             uid = session.get("pending_user_id")
             role = session.get("pending_role")
             name = session.get("pending_name")
+
             if not uid:
-                return jsonify({"error":"Session expired. Please login again."})
+                # Kon nawala ang session (pananglitan nag-refresh), kuhaon balik sa DB
+                user_info = db.execute("SELECT id, role, name FROM users WHERE email=?", (email,)).fetchone()
+                if user_info:
+                    uid, role, name = user_info["id"], user_info["role"], user_info["name"]
+                else:
+                    return jsonify({"error":"Session expired. Please login again."})
+
             session.clear()
+            session.permanent = True # Para dili dali ma-expire ang login
             session["user_id"] = uid
             session["role"] = role
             session["name"] = name
-            redirect_map = {"admin":"/admin","teacher":"/teacher","student":"/student"}
-            return jsonify({"success":True, "redirect":redirect_map.get(role,"/")})
+            session["is_verified"] = 1
+            
+            # Sakto imong redirect map, pero i-match nato sa imong route names
+            redirect_map = {
+                "admin": "/admin", # or /admin_dashboard depende sa imong route
+                "teacher": "/teacher_dashboard", 
+                "student": "/student_dashboard"
+            }
+            return jsonify({"success":True, "redirect": redirect_map.get(role, "/")})
         return jsonify({"success":True})
     except Exception as e:
         return jsonify({"error":f"Verification error: {str(e)}"})
@@ -793,19 +967,44 @@ def api_resend():
     email = data.get("email","").strip().lower()
     vtype = data.get("type","login")
     db = get_db()
+    
     try:
-        user = db.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()
+        # 1. Siguraduhon nga ang user nag-exist
+        user = db.execute("SELECT id, is_verified FROM users WHERE email=?", (email,)).fetchone()
         if not user:
-            return jsonify({"error":"Email not found."})
+            return jsonify({"error": "Email not found."})
+        
+        # 2. Generate og bag-ong code
         code = generate_code()
+        
+        # 3. I-store ang code sa verification_codes table
         store_code(db, user["id"], email, code, vtype)
-        title = "Login Verification Code" if vtype=="login" else "Password Reset Code"
-        msg = "Use this code to complete your login." if vtype=="login" else "Use this code to reset your password."
-        send_email(email, f"ExamSys {title}", email_template(title, code, msg))
-        print(f"[DEV] Resent code for {email}: {code}")
-        return jsonify({"success":True})
+        
+        # 4. I-set ang Email Content depende sa vtype
+        if vtype == "login":
+            title = "Login Verification Code"
+            msg = "Use this code to complete your login. It expires in 10 minutes."
+        elif vtype == "register":
+            title = "Account Verification Code"
+            msg = "Use this code to verify your new account."
+        else: # forgot-password
+            title = "Password Reset Code"
+            msg = "Use this code to reset your password."
+            
+        # 5. Send the email
+        sent = send_email(email, f"ExamSys {title}", email_template(title, code, msg))
+        
+        if sent:
+            print(f"[DEV] Resent code for {email}: {code}")
+            return jsonify({"success": True, "message": "A new code has been sent to your email."})
+        else:
+            # Maski dili mo-send, i-print gihapon nato sa logs para sa development
+            print(f"[DEV-ERROR] Failed to send email to {email}. Code was: {code}")
+            return jsonify({"error": "Failed to send email. Please check your connection."})
+
     except Exception as e:
-        return jsonify({"error":f"Error: {str(e)}"})
+        print(f"Resend Error: {str(e)}") # Importante ni para makita sa Render Logs
+        return jsonify({"error": f"Error: {str(e)}"})
     finally:
         db.close()
 
@@ -1085,22 +1284,24 @@ def api_add_course():
     finally:
         db.close()
 
-@app.route("/api/admin/courses/<int:cid>", methods=["PUT","DELETE"])
+@app.route("/api/admin/users/<int:uid>/role", methods=["PUT"])
 @login_required
 @role_required("admin")
-def api_course(cid):
+def api_update_user_role(uid):
+    data = request.json
+    new_role = data.get("role")
+    
+    if new_role not in ["student", "teacher"]:
+        return jsonify({"error": "Invalid role selection."})
+        
     db = get_db()
     try:
-        if request.method == "PUT":
-            name = (request.json.get("name","")).strip()
-            if not name: return jsonify({"error":"Name required."})
-            db.execute("UPDATE courses SET course_name=? WHERE id=?", (name,cid))
-        else:
-            db.execute("DELETE FROM courses WHERE id=?", (cid,))
+        # Siguraduhon nga dili ma-usab ang role sa admin
+        db.execute("UPDATE users SET role=? WHERE id=? AND role!='admin'", (new_role, uid))
         db.commit()
-        return jsonify({"success":True})
+        return jsonify({"success": True})
     except Exception as e:
-        return jsonify({"error":str(e)})
+        return jsonify({"error": str(e)})
     finally:
         db.close()
 
@@ -1110,11 +1311,21 @@ def api_course(cid):
 def api_del_user(uid):
     db = get_db()
     try:
-        db.execute("DELETE FROM users WHERE id=? AND role!='admin'", (uid,))
+        # 1. Kuhaa ang email sa user sa dili pa i-delete (para sa verification codes)
+        user = db.execute("SELECT email FROM users WHERE id=? AND role!='admin'", (uid,)).fetchone()
+        if not user:
+            return jsonify({"error": "User not found or protected."})
+            
+        # 2. I-delete ang verification codes
+        db.execute("DELETE FROM verification_codes WHERE email=?", (user['email'],))
+        
+        # 3. I-delete ang user
+        db.execute("DELETE FROM users WHERE id=?", (uid,))
+        
         db.commit()
-        return jsonify({"success":True})
+        return jsonify({"success": True})
     except Exception as e:
-        return jsonify({"error":str(e)})
+        return jsonify({"error": str(e)})
     finally:
         db.close()
 
